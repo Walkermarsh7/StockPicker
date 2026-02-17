@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StockPulse — ML-Powered Analysis</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-primary: #0d1117;
+            --bg-card: #161b22;
+            --bg-card-hover: #1c2333;
+            --border: #30363d;
+            --text-primary: #e6edf3;
+            --text-secondary: #8b949e;
+            --text-muted: #484f58;
+            --accent-blue: #58a6ff;
+            --accent-purple: #bc8cff;
+            --green: #3fb950;
+            --green-dim: rgba(63,185,80,0.15);
+            --red: #f85149;
+            --red-dim: rgba(248,81,73,0.15);
+            --orange: #f0883e;
+            --radius: 12px;
+            --transition: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* ---- Ambient background glow ---- */
+        body::before {
+            content: '';
+            position: fixed;
+            top: -50%; left: -50%;
+            width: 200%; height: 200%;
+            background: radial-gradient(ellipse at 30% 20%, rgba(88,166,255,0.06) 0%, transparent 50%),
+                        radial-gradient(ellipse at 70% 80%, rgba(188,140,255,0.04) 0%, transparent 50%);
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .app { position: relative; z-index: 1; }
+
+        /* ---- Top nav bar ---- */
+        .topbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 16px 32px;
+            border-bottom: 1px solid var(--border);
+            backdrop-filter: blur(12px);
+            background: rgba(13,17,23,0.8);
+            position: sticky; top: 0; z-index: 100;
+        }
+        .logo {
+            display: flex; align-items: center; gap: 10px;
+            font-weight: 800; font-size: 20px; letter-spacing: -0.5px;
+        }
+        .logo-icon {
+            width: 32px; height: 32px;
+            background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple));
+            border-radius: 8px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 16px;
+        }
+        .topbar-right {
+            font-size: 13px; color: var(--text-secondary);
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        /* ---- Main layout ---- */
+        .main { max-width: 1400px; margin: 0 auto; padding: 32px 24px; }
+
+        /* ---- Search section ---- */
+        .search-section {
+            display: flex; flex-direction: column; align-items: center;
+            margin-bottom: 40px;
+        }
+        .search-title {
+            font-size: 36px; font-weight: 800; letter-spacing: -1px;
+            margin-bottom: 8px;
+            background: linear-gradient(135deg, var(--text-primary) 0%, var(--accent-blue) 100%);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        }
+        .search-sub {
+            font-size: 15px; color: var(--text-secondary); margin-bottom: 28px;
+        }
+
+        .search-bar {
+            display: flex; gap: 0; width: 100%; max-width: 520px;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            overflow: hidden;
+            transition: border-color var(--transition), box-shadow var(--transition);
+        }
+        .search-bar:focus-within {
+            border-color: var(--accent-blue);
+            box-shadow: 0 0 0 3px rgba(88,166,255,0.12);
+        }
+        .search-bar input {
+            flex: 1; padding: 16px 20px;
+            background: transparent; border: none; outline: none;
+            color: var(--text-primary);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 17px; font-weight: 500;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        .search-bar input::placeholder {
+            color: var(--text-muted); text-transform: none; letter-spacing: 0;
+            font-family: 'Inter', sans-serif; font-weight: 400;
+        }
+        .search-bar button {
+            padding: 16px 28px;
+            background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple));
+            border: none; color: white; cursor: pointer;
+            font-family: 'Inter', sans-serif;
+            font-weight: 600; font-size: 15px;
+            transition: opacity var(--transition);
+        }
+        .search-bar button:hover { opacity: 0.85; }
+        .search-bar button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+        .quick-picks {
+            display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap;
+            justify-content: center;
+        }
+        .chip {
+            padding: 6px 14px;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            font-size: 13px; font-weight: 500;
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: all var(--transition);
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .chip:hover {
+            border-color: var(--accent-blue);
+            color: var(--accent-blue);
+            background: rgba(88,166,255,0.08);
+        }
+
+        /* ---- Loading state ---- */
+        .loading-state {
+            display: none;
+            flex-direction: column; align-items: center;
+            padding: 60px 20px;
+        }
+        .pulse-ring {
+            width: 56px; height: 56px;
+            border: 3px solid transparent;
+            border-top-color: var(--accent-blue);
+            border-right-color: var(--accent-purple);
+            border-radius: 50%;
+            animation: spin 0.9s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .loading-text {
+            margin-top: 20px;
+            font-size: 14px; color: var(--text-secondary);
+        }
+        .loading-steps {
+            margin-top: 12px;
+            font-size: 13px; color: var(--text-muted);
+            font-family: 'JetBrains Mono', monospace;
+            text-align: center; line-height: 2;
+        }
+        .loading-steps span { display: block; }
+        .loading-steps span.done { color: var(--green); }
+        .loading-steps span.active {
+            color: var(--accent-blue);
+            animation: blink 1.2s steps(2) infinite;
+        }
+        @keyframes blink { 50% { opacity: 0.4; } }
+
+        /* ---- Error ---- */
+        .error-banner {
+            display: none;
+            background: var(--red-dim);
+            border: 1px solid rgba(248,81,73,0.3);
+            border-radius: var(--radius);
+            padding: 16px 20px;
+            color: var(--red);
+            font-size: 14px;
+            margin-bottom: 24px;
+            max-width: 520px;
+            margin-left: auto; margin-right: auto;
+        }
+
+        /* ---- Result area ---- */
+        .result-area { display: none; animation: fadeUp 0.5s ease; }
+
+        @keyframes fadeUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Header row: ticker name + price badge */
+        .result-header {
+            display: flex; align-items: flex-end; justify-content: space-between;
+            flex-wrap: wrap; gap: 16px;
+            margin-bottom: 24px;
+        }
+        .ticker-block h2 {
+            font-size: 32px; font-weight: 800; letter-spacing: -0.5px;
+        }
+        .ticker-block .company-name {
+            font-size: 14px; color: var(--text-secondary); margin-top: 2px;
+        }
+        .price-badge {
+            display: flex; align-items: baseline; gap: 12px;
+        }
+        .price-badge .price {
+            font-size: 32px; font-weight: 700;
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .price-badge .change {
+            font-size: 16px; font-weight: 600;
+            padding: 4px 12px; border-radius: 8px;
+        }
+        .change.up   { background: var(--green-dim); color: var(--green); }
+        .change.down { background: var(--red-dim); color: var(--red); }
+
+        /* Chart card */
+        .chart-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 4px;
+            margin-bottom: 24px;
+            overflow: hidden;
+        }
+        .chart-card img {
+            width: 100%; display: block;
+            border-radius: 8px;
+        }
+
+        /* Stat grid */
+        .stat-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+            gap: 12px;
+            margin-bottom: 24px;
+        }
+        .stat {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 18px 20px;
+            transition: border-color var(--transition);
+        }
+        .stat:hover { border-color: var(--accent-blue); }
+        .stat-label {
+            font-size: 12px; font-weight: 500;
+            color: var(--text-muted);
+            text-transform: uppercase; letter-spacing: 0.5px;
+            margin-bottom: 6px;
+        }
+        .stat-val {
+            font-size: 22px; font-weight: 700;
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .stat-sub {
+            font-size: 12px; color: var(--text-secondary); margin-top: 4px;
+        }
+
+        /* Forecast confidence row */
+        .forecast-row {
+            display: grid; grid-template-columns: 1fr 1fr;
+            gap: 12px; margin-bottom: 24px;
+        }
+        .forecast-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 24px;
+        }
+        .forecast-card h3 {
+            font-size: 13px; font-weight: 600;
+            color: var(--text-secondary);
+            text-transform: uppercase; letter-spacing: 0.5px;
+            margin-bottom: 12px;
+        }
+        .forecast-price {
+            font-size: 36px; font-weight: 800;
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .forecast-price.up   { color: var(--green); }
+        .forecast-price.down { color: var(--red); }
+        .forecast-range {
+            margin-top: 10px; font-size: 13px; color: var(--text-secondary);
+        }
+
+        /* Confidence meter */
+        .meter-track {
+            width: 100%; height: 8px;
+            background: rgba(255,255,255,0.06);
+            border-radius: 4px;
+            margin-top: 16px; overflow: hidden;
+        }
+        .meter-fill {
+            height: 100%; border-radius: 4px;
+            transition: width 0.8s ease;
+        }
+
+        /* RSI gauge */
+        .rsi-label { display: flex; justify-content: space-between; margin-top: 6px; }
+        .rsi-label span { font-size: 11px; color: var(--text-muted); }
+
+        /* Footer */
+        .footer {
+            text-align: center; padding: 40px 20px;
+            font-size: 12px; color: var(--text-muted);
+        }
+
+        /* Responsive */
+        @media (max-width: 640px) {
+            .search-title { font-size: 24px; }
+            .result-header { flex-direction: column; align-items: flex-start; }
+            .forecast-row { grid-template-columns: 1fr; }
+            .topbar { padding: 12px 16px; }
+            .main { padding: 20px 12px; }
+        }
+    </style>
+</head>
+<body>
+<div class="app">
+
+    <!-- Top bar -->
+    <div class="topbar">
+        <div class="logo">
+            <div class="logo-icon">$</div>
+            <span>StockPulse</span>
+        </div>
+        <div class="topbar-right" id="clock"></div>
+    </div>
+
+    <div class="main">
+
+        <!-- Search -->
+        <div class="search-section">
+            <div class="search-title">Analyze Any Stock</div>
+            <div class="search-sub">Ensemble ML forecast &bull; Bollinger &bull; MACD &bull; RSI &bull; Live Price</div>
+            <div class="search-bar">
+                <input type="text" id="ticker" placeholder="Enter ticker symbol..." maxlength="10" autocomplete="off" spellcheck="false">
+                <button id="analyzeBtn" onclick="analyze()">Analyze</button>
+            </div>
+            <div class="quick-picks">
+                <span class="chip" onclick="go('TSLA')">TSLA</span>
+                <span class="chip" onclick="go('NVDA')">NVDA</span>
+                <span class="chip" onclick="go('AAPL')">AAPL</span>
+                <span class="chip" onclick="go('MSFT')">MSFT</span>
+                <span class="chip" onclick="go('AMZN')">AMZN</span>
+                <span class="chip" onclick="go('META')">META</span>
+                <span class="chip" onclick="go('GOOGL')">GOOGL</span>
+                <span class="chip" onclick="go('AMD')">AMD</span>
+            </div>
+        </div>
+
+        <!-- Loading -->
+        <div class="loading-state" id="loading">
+            <div class="pulse-ring"></div>
+            <div class="loading-text">Running analysis...</div>
+            <div class="loading-steps" id="loadingSteps">
+                <span id="step1">Fetching live market data...</span>
+                <span id="step2">Computing technical indicators...</span>
+                <span id="step3">Training ensemble ML model...</span>
+                <span id="step4">Generating forecast chart...</span>
+            </div>
+        </div>
+
+        <!-- Error -->
+        <div class="error-banner" id="error"></div>
+
+        <!-- Results -->
+        <div class="result-area" id="result">
+
+            <div class="result-header">
+                <div class="ticker-block">
+                    <h2 id="resTicker">TSLA</h2>
+                    <div class="company-name" id="resName">Tesla, Inc.</div>
+                </div>
+                <div class="price-badge">
+                    <span class="price" id="resPrice">$0.00</span>
+                    <span class="change" id="resChange">+0.00%</span>
+                </div>
+            </div>
+
+            <div class="chart-card">
+                <img id="chart" alt="Analysis Chart">
+            </div>
+
+            <!-- Forecast cards -->
+            <div class="forecast-row">
+                <div class="forecast-card">
+                    <h3>5-Day ML Forecast</h3>
+                    <div class="forecast-price" id="resForecast">$0.00</div>
+                    <div class="forecast-range" id="resRange">Range: $0.00 — $0.00</div>
+                </div>
+                <div class="forecast-card">
+                    <h3>RSI (14-day)</h3>
+                    <div class="forecast-price" id="resRSI" style="font-size:28px;">0.0</div>
+                    <div class="meter-track">
+                        <div class="meter-fill" id="rsiFill"></div>
+                    </div>
+                    <div class="rsi-label">
+                        <span>Oversold &lt;30</span>
+                        <span>Neutral</span>
+                        <span>Overbought &gt;70</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Stats grid -->
+            <div class="stat-grid">
+                <div class="stat">
+                    <div class="stat-label">52-Week High</div>
+                    <div class="stat-val" id="resHigh">—</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-label">52-Week Low</div>
+                    <div class="stat-val" id="resLow">—</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-label">50-Day SMA</div>
+                    <div class="stat-val" id="resMa50">—</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-label">200-Day SMA</div>
+                    <div class="stat-val" id="resMa200">—</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-label">ATR (14)</div>
+                    <div class="stat-val" id="resATR">—</div>
+                    <div class="stat-sub">Average True Range</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-label">Volatility (ann.)</div>
+                    <div class="stat-val" id="resVol">—</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-label">Market Cap</div>
+                    <div class="stat-val" id="resCap">—</div>
+                </div>
+            </div>
+
+        </div>
+
+        <div class="footer">
+            StockPulse &mdash; ML predictions are not financial advice. Data via Yahoo Finance.
+        </div>
+    </div>
+</div>
+
+<script>
+    // Clock
+    function updateClock() {
+        const now = new Date();
+        document.getElementById('clock').textContent = now.toLocaleString('en-US', {
+            weekday: 'short', month: 'short', day: 'numeric',
+            hour: '2-digit', minute: '2-digit', second: '2-digit'
+        });
+    }
+    updateClock(); setInterval(updateClock, 1000);
+
+    // Quick pick
+    function go(t) {
+        document.getElementById('ticker').value = t;
+        analyze();
+    }
+
+    // Loading step animation
+    let stepTimer;
+    function animateSteps() {
+        const steps = ['step1','step2','step3','step4'];
+        let i = 0;
+        steps.forEach(s => document.getElementById(s).className = '');
+        document.getElementById(steps[0]).className = 'active';
+        stepTimer = setInterval(() => {
+            if (i < steps.length) document.getElementById(steps[i]).className = 'done';
+            i++;
+            if (i < steps.length) document.getElementById(steps[i]).className = 'active';
+        }, 2500);
+    }
+
+    // Main analyze
+    async function analyze() {
+        const ticker = document.getElementById('ticker').value.trim().toUpperCase();
+        if (!ticker) { showError('Please enter a ticker symbol.'); return; }
+
+        document.getElementById('analyzeBtn').disabled = true;
+        document.getElementById('loading').style.display = 'flex';
+        document.getElementById('result').style.display = 'none';
+        document.getElementById('error').style.display = 'none';
+        animateSteps();
+
+        try {
+            const fd = new FormData();
+            fd.append('ticker', ticker);
+            const res = await fetch('/analyze', { method: 'POST', body: fd });
+            const data = await res.json();
+            if (data.error) { showError(data.error); }
+            else { showResult(data); }
+        } catch (e) {
+            showError('Network error — is the server running?');
+        } finally {
+            clearInterval(stepTimer);
+            document.getElementById('analyzeBtn').disabled = false;
+            document.getElementById('loading').style.display = 'none';
+        }
+    }
+
+    function fmt(n) { return n != null ? '$' + Number(n).toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2}) : '—'; }
+    function fmtCap(n) {
+        if (!n) return '—';
+        if (n >= 1e12) return '$' + (n/1e12).toFixed(2) + 'T';
+        if (n >= 1e9)  return '$' + (n/1e9).toFixed(2) + 'B';
+        if (n >= 1e6)  return '$' + (n/1e6).toFixed(1) + 'M';
+        return '$' + n.toLocaleString();
+    }
+
+    function showResult(d) {
+        document.getElementById('resTicker').textContent = d.ticker;
+        document.getElementById('resName').textContent = d.name;
+        document.getElementById('resPrice').textContent = fmt(d.current_price);
+
+        const changeEl = document.getElementById('resChange');
+        const sign = d.direction === 'up' ? '+' : '';
+        changeEl.textContent = sign + d.prediction_pct + '% forecast';
+        changeEl.className = 'change ' + d.direction;
+
+        document.getElementById('chart').src = 'data:image/png;base64,' + d.image;
+
+        const fcEl = document.getElementById('resForecast');
+        fcEl.textContent = fmt(d.forecast_price);
+        fcEl.className = 'forecast-price ' + d.direction;
+        document.getElementById('resRange').textContent = 'Range: ' + fmt(d.lower_bound) + ' — ' + fmt(d.upper_bound);
+
+        // RSI gauge
+        document.getElementById('resRSI').textContent = d.rsi;
+        const rsiPct = Math.min(100, Math.max(0, d.rsi));
+        const rsiFill = document.getElementById('rsiFill');
+        rsiFill.style.width = rsiPct + '%';
+        if (d.rsi < 30)      rsiFill.style.background = 'var(--green)';
+        else if (d.rsi > 70)  rsiFill.style.background = 'var(--red)';
+        else                   rsiFill.style.background = 'var(--accent-blue)';
+
+        document.getElementById('resHigh').textContent = fmt(d.high_52w);
+        document.getElementById('resLow').textContent = fmt(d.low_52w);
+        document.getElementById('resMa50').textContent = fmt(d.ma50);
+        document.getElementById('resMa200').textContent = fmt(d.ma200);
+        document.getElementById('resATR').textContent = fmt(d.atr);
+        document.getElementById('resVol').textContent = d.volatility + '%';
+        document.getElementById('resCap').textContent = fmtCap(d.market_cap);
+
+        document.getElementById('result').style.display = 'block';
+        document.getElementById('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function showError(msg) {
+        const el = document.getElementById('error');
+        el.textContent = msg;
+        el.style.display = 'block';
+    }
+
+    document.getElementById('ticker').addEventListener('keydown', e => {
+        if (e.key === 'Enter') analyze();
+    });
+</script>
+</body>
+</html>
